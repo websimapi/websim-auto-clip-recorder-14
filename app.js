@@ -119,6 +119,8 @@ function renderClips(){
 async function composeSingleClip(clip) {
     try {
         const newBlob = clip.rawBlob || recorder.getContinuousBlob(clip.startTime, clip.endTime);
+        const duration = (clip.endTime - clip.startTime) / 1000;
+
         if (newBlob.size === 0) {
             console.warn(`Skipping composition for clip ${clip.id} due to empty blob.`);
             throw new Error("Empty blob for composition");
@@ -128,7 +130,8 @@ async function composeSingleClip(clip) {
             outroSeconds: 3,
             logoUrl: "/logowhite (1).png",
             outroAudio: outro.file,
-            outroAudioRegion: outro.region || null
+            outroAudioRegion: outro.region || null,
+            inputVideoDuration: duration,
         });
 
         clip.blob = composedBlob;

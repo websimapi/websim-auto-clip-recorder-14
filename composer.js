@@ -14,7 +14,7 @@ class Composer {
   }
 
   async compose(blobs, opts) {
-    const { outroSeconds = 3, logoUrl, outroAudio, outroAudioRegion } = opts;
+    const { outroSeconds = 3, logoUrl, outroAudio, outroAudioRegion, inputVideoDuration } = opts;
 
     const ac = new (window.AudioContext || window.webkitAudioContext)();
     if (ac.state === 'suspended') await ac.resume();
@@ -47,6 +47,17 @@ class Composer {
         srcNode.connect(masterGain);
 
         let renderLoopId;
+        let timeoutId;
+
+        const cleanup = () => {
+          if (timeoutId) clearTimeout(timeoutId);
+          cancelAnimationFrame(renderLoopId);
+          srcNode.disconnect();
+          URL.revokeObjectURL(v.src);
+          v.src = "";
+          v.remove();
+        };
+
         const render = () => {
           drawLetterbox();
           if (v.readyState >= 2) { // HAVE_CURRENT_DATA
@@ -64,28 +75,29 @@ class Composer {
         v.addEventListener("loadeddata", () => { 
           v.play().then(() => {
             render();
+            // Fallback timeout in case 'ended' event doesn't fire
+            const duration = (inputVideoDuration || v.duration || 10) * 1000;
+            timeoutId = setTimeout(() => {
+                console.warn("Video playback timed out, forcing end.");
+                if (!v.ended) {
+                    v.dispatchEvent(new Event('ended'));
+                }
+            }, duration + 2000); // 2 seconds buffer
           }).catch((err) => {
             console.warn("Video play failed, continuing anyway:", err);
             render(); // Still try to render
+            resolve();
           }); 
         }, { once: true });
         
         v.addEventListener("ended", () => {
-          cancelAnimationFrame(renderLoopId);
-          srcNode.disconnect();
-          URL.revokeObjectURL(v.src);
-          v.src = "";
-          v.remove();
+          cleanup();
           resolve();
         }, { once: true });
         
         v.addEventListener("error", (e) => {
           console.warn("Video error, skipping:", e);
-          cancelAnimationFrame(renderLoopId);
-          srcNode.disconnect();
-          URL.revokeObjectURL(v.src);
-          v.src = "";
-          v.remove();
+          cleanup();
           // Don't reject, just resolve to continue
           resolve();
         });
